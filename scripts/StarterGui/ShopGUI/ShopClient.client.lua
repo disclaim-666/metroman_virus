@@ -1,6 +1,13 @@
 -- ShopClient.client.lua
 -- Положить КАК LocalScript ВНУТРЬ ShopGUI (в StarterGui).
--- Открывает/закрывает GUI, обрабатывает кнопку покупки, обновляет LvlLabel.
+--
+-- Ожидаемая структура:
+-- ShopGUI (ScreenGui)
+-- └── MainFrame (Frame)
+--     ├── BuySpeedButton (TextButton)  -- купить скорость
+--     ├── CloseButton    (TextButton)  -- закрыть
+--     ├── LvlLabel       (TextLabel)   -- уровень (0..5)
+--     └── SpeedTitle     (TextLabel)   -- статичная надпись "Скорость" (не трогаем)
 
 local Players           = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,63 +15,58 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local player    = Players.LocalPlayer
 local screenGui = script.Parent      -- ShopGUI
 
--- по умолчанию закрыто; откроем по клику на Shop_Platform
+-- по умолчанию закрыто, откроется по клику на Shop_Platform
 screenGui.Enabled = false
 
--- Ищем элементы по имени (рекурсивно, чтобы было неважно, в каком фрейме они лежат)
-local buyButton   = screenGui:FindFirstChild("BuyButton",   true)
-local lvlLabel    = screenGui:FindFirstChild("LvlLabel",    true)
-local coinsLabel  = screenGui:FindFirstChild("CoinsLabel",  true) -- необязательно
-local closeButton = screenGui:FindFirstChild("CloseButton", true) -- необязательно
+-- Ищем элементы по имени (рекурсивно, чтобы было неважно в какой ветке они лежат)
+local buyButton   = screenGui:FindFirstChild("BuySpeedButton", true)
+local closeButton = screenGui:FindFirstChild("CloseButton",    true)
+local lvlLabel    = screenGui:FindFirstChild("LvlLabel",       true)
 
-assert(buyButton, "В ShopGUI не найден TextButton с именем 'BuyButton'")
-assert(lvlLabel,  "В ShopGUI не найден TextLabel с именем 'LvlLabel'")
+assert(buyButton,   "В ShopGUI не найден TextButton с именем 'BuySpeedButton'")
+assert(closeButton, "В ShopGUI не найден TextButton с именем 'CloseButton'")
+assert(lvlLabel,    "В ShopGUI не найден TextLabel с именем 'LvlLabel'")
 
--- Remote events (созданы серверным ShopHandler'ом)
-local OpenShopEvent  = ReplicatedStorage:WaitForChild("OpenShopEvent")
-local BuySpeedEvent  = ReplicatedStorage:WaitForChild("BuySpeedEvent")
+-- Remote events (созданы серверным ShopHandler'ом в ReplicatedStorage)
+local OpenShopEvent   = ReplicatedStorage:WaitForChild("OpenShopEvent")
+local BuySpeedEvent   = ReplicatedStorage:WaitForChild("BuySpeedEvent")
 local UpdateDataEvent = ReplicatedStorage:WaitForChild("UpdateShopData")
 
--- Состояние, чтобы блокировать кнопку при максимуме / нехватке монет
+-- Состояние от сервера (значения по умолчанию до первого апдейта)
 local currentCoins, currentLevel, maxLevel, price = 259, 0, 5, 259
 
+-- Сохраняем оригинальный текст кнопки, чтобы вернуть его после "MAX"
+local originalBuyText = buyButton:IsA("TextButton") and buyButton.Text or ""
+
 local function refreshUI()
+	-- Показываем уровень
 	lvlLabel.Text = "Lvl: " .. tostring(currentLevel)
-	if coinsLabel and coinsLabel:IsA("TextLabel") then
-		coinsLabel.Text = tostring(currentCoins)
-	end
+
+	-- Блокируем кнопку, если максимум или не хватает монет
+	local canBuy = (currentLevel < maxLevel) and (currentCoins >= price)
 
 	if buyButton:IsA("TextButton") or buyButton:IsA("ImageButton") then
+		buyButton.Active = canBuy
+		buyButton.AutoButtonColor = canBuy
+	end
+
+	if buyButton:IsA("TextButton") then
 		if currentLevel >= maxLevel then
-			buyButton.AutoButtonColor = false
-			buyButton.Active = false
-			if buyButton:IsA("TextButton") then
-				buyButton.Text = "MAX"
-			end
-		elseif currentCoins < price then
-			buyButton.AutoButtonColor = false
-			buyButton.Active = false
-			if buyButton:IsA("TextButton") then
-				buyButton.Text = "Скорость (" .. price .. ")"
-			end
+			buyButton.Text = "MAX"
 		else
-			buyButton.AutoButtonColor = true
-			buyButton.Active = true
-			if buyButton:IsA("TextButton") then
-				buyButton.Text = "Скорость (" .. price .. ")"
-			end
+			-- если ты хочешь свой текст на кнопке — просто закомментируй эту строку
+			buyButton.Text = originalBuyText ~= "" and originalBuyText or ("Скорость " .. price)
 		end
 	end
 end
 
--- Открыть GUI по клику на Shop_Platform
+-- Сервер открывает GUI (после клика по Shop_Platform)
 OpenShopEvent.OnClientEvent:Connect(function()
 	screenGui.Enabled = true
-	-- попросим сервер прислать актуальные данные
-	UpdateDataEvent:FireServer()
+	UpdateDataEvent:FireServer() -- попросим актуальные данные
 end)
 
--- Сервер прислал данные
+-- Сервер прислал свежие данные
 UpdateDataEvent.OnClientEvent:Connect(function(coins, level, maxLvl, p)
 	currentCoins = coins
 	currentLevel = level
@@ -73,20 +75,18 @@ UpdateDataEvent.OnClientEvent:Connect(function(coins, level, maxLvl, p)
 	refreshUI()
 end)
 
--- Кнопка покупки
+-- Покупка скорости
 buyButton.MouseButton1Click:Connect(function()
 	if currentLevel >= maxLevel then return end
 	if currentCoins < price then return end
 	BuySpeedEvent:FireServer()
 end)
 
--- Кнопка закрытия (если есть)
-if closeButton and (closeButton:IsA("TextButton") or closeButton:IsA("ImageButton")) then
-	closeButton.MouseButton1Click:Connect(function()
-		screenGui.Enabled = false
-	end)
-end
+-- Закрытие окна
+closeButton.MouseButton1Click:Connect(function()
+	screenGui.Enabled = false
+end)
 
--- На случай, если LocalScript запустился после того, как сервер уже выдал данные
+-- На случай, если LocalScript стартовал позже, чем сервер выдал данные
 UpdateDataEvent:FireServer()
 refreshUI()
