@@ -18,14 +18,14 @@
 ```
 StarterGui
 └── ShopGUI (ScreenGui, Enabled = false)
-    └── MainFrame (Frame)            -- любое имя, главный контейнер
-        ├── BuyButton  (TextButton)  -- кнопка покупки скорости
-        ├── LvlLabel   (TextLabel)   -- показывает уровень (0..5)
-        ├── CoinsLabel (TextLabel)   -- (необязательно) монеты
-        └── CloseButton (TextButton) -- (необязательно) закрыть
+    └── MainFrame (Frame)
+        ├── BuySpeedButton (TextButton)  -- кнопка покупки скорости
+        ├── CloseButton    (TextButton)  -- закрыть окно
+        ├── LvlLabel       (TextLabel)   -- показывает уровень (0..5)
+        └── SpeedTitle     (TextLabel)   -- статичная надпись (скрипт её не трогает)
 ```
 
-Имена `BuyButton` / `LvlLabel` / `CoinsLabel` / `CloseButton` ищутся рекурсивно
+Имена `BuySpeedButton` / `CloseButton` / `LvlLabel` ищутся рекурсивно
 через `FindFirstChild(..., true)`, поэтому неважно, в каком фрейме лежат.
 
 ## Параметры (можно поменять вверху `ShopHandler.server.lua`)
